@@ -1,6 +1,6 @@
 # Peek / Go to source for several values (IN list): analysis
 
-Status: **analysis only, nothing built yet.** Requested 2026-12-08: "when I peek for multi row,
+Status: **built in 0.31.0** (decisions below). Requested 2026-12-08: "when I peek for multi row,
 can you make peek or go to… with an IN statement?"
 
 ## 1. What the user wants
@@ -127,7 +127,16 @@ Phase 1 = items 1–5 and 7 (results grid). Phase 2 = item 6.
 - **Selection API shape.** The same `SelectedCells`/`BlockOfCells` route Pivot and Aggregate
   already use in the field, so there's no new SSMS API.
 
-## 6. Open questions for Mario
+## 6. Decisions (Mario, 2026-12-08)
+
+1. No ORDER BY: performance over order.
+2. Peek declines above the pivot row limit (default 100); Go to source above 1,000.
+3. Whole-row selection: the clicked column from every selected row (a selection inside one
+   column works the same way).
+4. Pivot and Peek windows in the same release.
+5. Menu captions stay as they are: no value count.
+
+## 7. Original open questions
 
 1. **Order of records:** by key (`ORDER BY [CustomerID]`, proposed) or in the order they appear in
    your grid?

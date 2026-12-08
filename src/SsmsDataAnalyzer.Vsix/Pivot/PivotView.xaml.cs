@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -27,6 +28,9 @@ namespace SsmsDataAnalyzer.Vsix.Pivot
         // GoToSourceMenuItem_Click. Never holds a cell value — only the row object + index.
         private PivotRowItem _contextMenuRow;
         private int _contextMenuRowIndex = -1;
+        // Every selected value cell of that same pivot row (the current cell included), so
+        // selecting several records' values of one column peeks / goes to them with IN.
+        private List<int> _contextMenuRowIndexes = new List<int>();
 
         public PivotView()
         {
@@ -295,6 +299,7 @@ namespace SsmsDataAnalyzer.Vsix.Pivot
             ThreadHelper.ThrowIfNotOnUIThread();
             _contextMenuRow = null;
             _contextMenuRowIndex = -1;
+            _contextMenuRowIndexes = new List<int>();
 
             var cell = PivotGrid.CurrentCell;
             if (cell.Column != null && cell.Item is PivotRowItem row)
@@ -302,11 +307,34 @@ namespace SsmsDataAnalyzer.Vsix.Pivot
                 var columnIndex = PivotGrid.Columns.IndexOf(cell.Column);
                 var rowIndex = columnIndex - 1; // column 0 is the frozen "Column" column
                 var map = _viewModel.FkLinkMap;
-                if (rowIndex >= 0 && rowIndex < row.Values.Length && map != null &&
-                    map.CanGo(row.GridOrdinal, row.Values[rowIndex]))
+
+                // The other selected cells of the SAME pivot row (one source column, several
+                // records). Cells in other pivot rows are other columns and are ignored. Only
+                // used when the current cell is itself part of the selection.
+                var indexes = new List<int>();
+                bool currentSelected = false;
+                foreach (var selected in PivotGrid.SelectedCells)
                 {
-                    _contextMenuRow = row;
-                    _contextMenuRowIndex = rowIndex;
+                    if (!ReferenceEquals(selected.Item, row) || selected.Column == null) continue;
+                    int i = PivotGrid.Columns.IndexOf(selected.Column) - 1;
+                    if (i < 0 || i >= row.Values.Length || indexes.Contains(i)) continue;
+                    indexes.Add(i);
+                    if (i == rowIndex) currentSelected = true;
+                }
+                if (!currentSelected || indexes.Count < 2) indexes = new List<int> { rowIndex };
+                indexes.Sort();
+
+                if (map != null && rowIndex >= 0 && rowIndex < row.Values.Length && map.IsLinkColumn(row.GridOrdinal))
+                {
+                    bool anyCanGo = false;
+                    foreach (int i in indexes)
+                        if (map.CanGo(row.GridOrdinal, row.Values[i])) { anyCanGo = true; break; }
+                    if (anyCanGo)
+                    {
+                        _contextMenuRow = row;
+                        _contextMenuRowIndex = rowIndex;
+                        _contextMenuRowIndexes = indexes;
+                    }
                 }
             }
 
@@ -318,7 +346,7 @@ namespace SsmsDataAnalyzer.Vsix.Pivot
         {
             ThreadHelper.ThrowIfNotOnUIThread();
             if (_contextMenuRow != null)
-                _viewModel.GoToSource(_contextMenuRow, _contextMenuRowIndex);
+                _viewModel.GoToSource(_contextMenuRow, _contextMenuRowIndexes);
         }
 
         /// <summary>"Peek source…" — same CanGo gate/row as "Go to source…" above, just shows
@@ -327,7 +355,7 @@ namespace SsmsDataAnalyzer.Vsix.Pivot
         {
             ThreadHelper.ThrowIfNotOnUIThread();
             if (_contextMenuRow != null)
-                _viewModel.PeekSource(_contextMenuRow, _contextMenuRowIndex);
+                _viewModel.PeekSource(_contextMenuRow, _contextMenuRowIndexes);
         }
 
         /// <summary>docs/pivot-plan.md §4 item 14: copies the currently VISIBLE pivot (post

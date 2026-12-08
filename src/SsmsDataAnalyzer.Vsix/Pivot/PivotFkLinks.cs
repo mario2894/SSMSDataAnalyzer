@@ -199,11 +199,16 @@ namespace SsmsDataAnalyzer.Vsix.Pivot
         /// option), reporting success/decline/failure on the status bar exactly as the
         /// results-grid command does. Never throws. No cancellation, like Go to source.
         /// </summary>
-        public async Task GoAsync(int gridOrdinal, string cellDisplayText)
+        public Task GoAsync(int gridOrdinal, string cellDisplayText) =>
+            GoAsync(gridOrdinal, new[] { cellDisplayText }, ResultsGridGoToSourceResolver.MaxGoToSourceValues);
+
+        /// <summary>Go to source for one or several selected values of this column: <c>=</c>
+        /// for one, <c>IN (...)</c> for more (docs/multi-value-source-analysis.md).</summary>
+        public async Task GoAsync(int gridOrdinal, IReadOnlyList<string> cellDisplayTexts, int maxValues)
         {
             try
             {
-                var built = TryBuildPeekRequest(gridOrdinal, cellDisplayText, out var declineMessage, out var declineIsLoggable);
+                var built = TryBuildPeekRequest(gridOrdinal, cellDisplayTexts, maxValues, out var declineMessage, out var declineIsLoggable);
                 if (built == null)
                 {
                     await _owner.ShowStatusAsync(declineMessage, log: declineIsLoggable);
@@ -225,9 +230,9 @@ namespace SsmsDataAnalyzer.Vsix.Pivot
         }
 
         /// <summary>Fire-and-forget <see cref="GoAsync"/> for click handlers (UI thread).</summary>
-        public void BeginGo(int gridOrdinal, string cellDisplayText)
+        public void BeginGo(int gridOrdinal, IReadOnlyList<string> cellDisplayTexts)
         {
-            _owner.JoinableTaskFactory.RunAsync(() => GoAsync(gridOrdinal, cellDisplayText))
+            _owner.JoinableTaskFactory.RunAsync(() => GoAsync(gridOrdinal, cellDisplayTexts, ResultsGridGoToSourceResolver.MaxGoToSourceValues))
                 .FileAndForget("SsmsDataAnalyzer/Pivot/FkLinks/Go");
         }
 
@@ -239,7 +244,13 @@ namespace SsmsDataAnalyzer.Vsix.Pivot
         /// Never throws; an exception building the request comes back as a decline instead,
         /// same as GoAsync's own catch block.
         /// </summary>
-        internal PeekRequest TryBuildPeekRequest(int gridOrdinal, string cellDisplayText, out string declineMessage, out bool declineIsLoggable)
+        internal PeekRequest TryBuildPeekRequest(int gridOrdinal, string cellDisplayText, out string declineMessage, out bool declineIsLoggable) =>
+            TryBuildPeekRequest(gridOrdinal, new[] { cellDisplayText }, ResultsGridGoToSourceResolver.MaxGoToSourceValues, out declineMessage, out declineIsLoggable);
+
+        /// <summary>Same as the single-value overload, for one or several values of the same
+        /// pivot row (= one grid column): <c>=</c> for one value, <c>IN (...)</c> for more,
+        /// declining above <paramref name="maxValues"/> distinct values.</summary>
+        internal PeekRequest TryBuildPeekRequest(int gridOrdinal, IReadOnlyList<string> cellDisplayTexts, int maxValues, out string declineMessage, out bool declineIsLoggable)
         {
             try
             {
@@ -261,7 +272,12 @@ namespace SsmsDataAnalyzer.Vsix.Pivot
                     return null;
                 }
 
-                if (!ResultsGridGoToSourceResolver.TryBuildJump(c.ForeignKeyColumn, c.Described, c.GridColumnName, cellDisplayText, c.MatchCount, out var sql, out var statusMessage))
+                string sql, statusMessage;
+                int valueCount = 1;
+                bool built = cellDisplayTexts != null && cellDisplayTexts.Count > 1
+                    ? ResultsGridGoToSourceResolver.TryBuildJump(c.ForeignKeyColumn, c.Described, c.GridColumnName, cellDisplayTexts, maxValues, c.MatchCount, out sql, out statusMessage, out valueCount)
+                    : ResultsGridGoToSourceResolver.TryBuildJump(c.ForeignKeyColumn, c.Described, c.GridColumnName, cellDisplayTexts?.Count == 1 ? cellDisplayTexts[0] : null, c.MatchCount, out sql, out statusMessage);
+                if (!built)
                 {
                     // The formatter's decline can quote the display text: status bar only, never logged.
                     declineMessage = statusMessage + (StaticNote ?? "");
@@ -271,7 +287,7 @@ namespace SsmsDataAnalyzer.Vsix.Pivot
 
                 declineMessage = null;
                 declineIsLoggable = false;
-                return new PeekRequest(sql, targetConnectionString, statusMessage + (StaticNote ?? ""), c.ForeignKeyColumn.ReferencedQualifiedName);
+                return new PeekRequest(sql, targetConnectionString, statusMessage + (StaticNote ?? ""), c.ForeignKeyColumn.ReferencedQualifiedName, valueCount);
             }
             catch (Exception ex)
             {
@@ -293,8 +309,9 @@ namespace SsmsDataAnalyzer.Vsix.Pivot
     /// both are status-bar-only, never logged verbatim — see PivotFkLinkMap.GoAsync).</summary>
     internal sealed class PeekRequest
     {
-        internal PeekRequest(string sql, string targetConnectionString, string statusMessage, string targetQualifiedName)
+        internal PeekRequest(string sql, string targetConnectionString, string statusMessage, string targetQualifiedName, int valueCount = 1)
         {
+            ValueCount = valueCount;
             Sql = sql;
             TargetConnectionString = targetConnectionString;
             StatusMessage = statusMessage;
@@ -305,5 +322,7 @@ namespace SsmsDataAnalyzer.Vsix.Pivot
         internal string TargetConnectionString { get; }
         internal string StatusMessage { get; }
         internal string TargetQualifiedName { get; }
+        /// <summary>Distinct values in the filter (1 for <c>=</c>).</summary>
+        internal int ValueCount { get; }
     }
 }

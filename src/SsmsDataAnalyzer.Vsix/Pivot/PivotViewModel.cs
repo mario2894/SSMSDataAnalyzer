@@ -253,13 +253,27 @@ namespace SsmsDataAnalyzer.Vsix.Pivot
 
         /// <summary>§12 icon click / context-menu handler: fire-and-forget "Go to source" for
         /// one pivoted cell.</summary>
-        internal void GoToSource(PivotRowItem row, int rowIndex)
+        internal void GoToSource(PivotRowItem row, int rowIndex) => GoToSource(row, new[] { rowIndex });
+
+        /// <summary>Go to source for one or several cells of the same pivot row (= one source
+        /// column): <c>IN (...)</c> when more than one value is selected.</summary>
+        internal void GoToSource(PivotRowItem row, IReadOnlyList<int> rowIndexes)
         {
             ThreadHelper.ThrowIfNotOnUIThread();
             var map = FkLinkMap;
             if (map == null || row == null) return;
-            if (rowIndex < 0 || rowIndex >= row.Values.Length) return;
-            map.BeginGo(row.GridOrdinal, row.Values[rowIndex]);
+            var values = ValuesAt(row, rowIndexes);
+            if (values.Count == 0) return;
+            map.BeginGo(row.GridOrdinal, values);
+        }
+
+        private static List<string> ValuesAt(PivotRowItem row, IReadOnlyList<int> rowIndexes)
+        {
+            var values = new List<string>();
+            if (rowIndexes == null) return values;
+            foreach (int i in rowIndexes)
+                if (i >= 0 && i < row.Values.Length) values.Add(row.Values[i]);
+            return values;
         }
 
         /// <summary>"Peek source…" pivot cell context menu item: shows the referenced record
@@ -267,21 +281,28 @@ namespace SsmsDataAnalyzer.Vsix.Pivot
         /// PeekToolWindow) instead of opening a new query tab — same CanGo-gated cell as
         /// <see cref="GoToSource"/>, which stays completely unchanged. Fire-and-forget, same
         /// shape as PivotFkLinkMap.BeginGo.</summary>
-        internal void PeekSource(PivotRowItem row, int rowIndex)
+        internal void PeekSource(PivotRowItem row, int rowIndex) => PeekSource(row, new[] { rowIndex });
+
+        /// <summary>Peek for one or several cells of the same pivot row: <c>IN (...)</c> when
+        /// more than one value is selected, declining above the pivot row limit (the peek
+        /// window shows at most that many records anyway).</summary>
+        internal void PeekSource(PivotRowItem row, IReadOnlyList<int> rowIndexes)
         {
             ThreadHelper.ThrowIfNotOnUIThread();
             var map = FkLinkMap;
             var fkLinks = _fkLinks;
             if (map == null || fkLinks == null || row == null) return;
-            if (rowIndex < 0 || rowIndex >= row.Values.Length) return;
+            var values = ValuesAt(row, rowIndexes);
+            if (values.Count == 0) return;
 
             int gridOrdinal = row.GridOrdinal;
-            string cellDisplayText = row.Values[rowIndex];
+            string cellDisplayText = values[0];
             string displayName = row.DisplayName;
+            int maxValues = Options.OptionsAccessor.GetPivotRowLimit();
 
             fkLinks.JoinableTaskFactory.RunAsync(async () =>
             {
-                var built = map.TryBuildPeekRequest(gridOrdinal, cellDisplayText, out var declineMessage, out var declineIsLoggable);
+                var built = map.TryBuildPeekRequest(gridOrdinal, values, maxValues, out var declineMessage, out var declineIsLoggable);
                 if (built == null)
                 {
                     await fkLinks.ShowStatusAsync(declineMessage, declineIsLoggable);
@@ -293,7 +314,12 @@ namespace SsmsDataAnalyzer.Vsix.Pivot
                     Sql = built.Sql,
                     TargetConnectionString = built.TargetConnectionString,
                     TargetQualifiedName = built.TargetQualifiedName,
-                    FilterDescription = $"[{displayName}] = {cellDisplayText}",
+                    // Several values: a count, never the values themselves.
+                    FilterDescription = built.ValueCount > 1
+                        ? $"[{displayName}] IN ({built.ValueCount} values)"
+                        : values.Count > 1
+                            ? $"[{displayName}] = (1 value)"
+                            : $"[{displayName}] = {cellDisplayText}",
                     ChainConnection = fkLinks.Connection
                 };
 

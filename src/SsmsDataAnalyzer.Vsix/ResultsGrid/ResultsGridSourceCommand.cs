@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel.Design;
 using System.Reflection;
 using System.Threading;
@@ -141,7 +142,9 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
                 // SqlTypes.IsNull, none of which a string display value can ever be). This is
                 // a cheap label only; the real decision, including the rare case where a text
                 // column's actual value IS the literal word "NULL", is made at Invoke.
-                if (string.Equals(cell.Value as string, "NULL", StringComparison.Ordinal))
+                // With several rows selected the other rows' values are used too (IN list),
+                // so a NULL under the mouse is just skipped, not a reason to disable.
+                if (!cell.SelectionHasSeveralRows && string.Equals(cell.Value as string, "NULL", StringComparison.Ordinal))
                 {
                     command.Enabled = false;
                     command.Text = $"Go to source for this value ([{cell.ColumnName}] is NULL)";
@@ -190,7 +193,17 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
             var cell = _cached as ClickedGridCell;
             if (cell == null) return;
 
-            _package.JoinableTaskFactory.RunAsync(() => ExecuteAsync(cell))
+            // Several selected rows: the clicked column's value from each of them, read here on
+            // the UI thread (the grid is a UI object), bounded by GridClickCapture's row cap.
+            IReadOnlyList<string> values = GridClickCapture.TryReadSelectedColumnValues(cell, out string selectionDecline);
+            if (selectionDecline != null)
+            {
+                FireAndForgetStatus("Go to source: " + selectionDecline);
+                return;
+            }
+            int maxValues = ResultsGridGoToSourceResolver.MaxGoToSourceValues;
+
+            _package.JoinableTaskFactory.RunAsync(() => ExecuteAsync(cell, values, maxValues))
                 .FileAndForget("SsmsDataAnalyzer/ResultsGrid/GoToSource");
         }
 
@@ -211,7 +224,7 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
         /// no tool window here to report to, and the tool-window "Go to source" bug (a click
         /// that silently did nothing) is exactly the failure mode to not repeat.
         /// </summary>
-        private async Task ExecuteAsync(ClickedGridCell cell)
+        private async Task ExecuteAsync(ClickedGridCell cell, IReadOnlyList<string> values, int maxValues)
         {
             try
             {
@@ -239,6 +252,8 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
                     GridColumnNames = cell.AllColumnNames,
                     GridColumnName = cell.ColumnName,
                     CellValue = cell.Value,
+                    CellValues = values,
+                    MaxValues = maxValues,
                     NumberOfDataColumns = cell.NumberOfDataColumns,
                     BuildConnectionStringForDatabase = db =>
                         GridConnectionInfo.TryBuild(ci, db, out var cs) ? cs : null
@@ -269,7 +284,7 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
                     // With several cells selected, say which row's value was used — Go to source
                     // always follows exactly one value (the clicked cell, or the current cell for
                     // a keyboard shortcut). A row number is not cell data.
-                    string rowNote = cell.SelectionHasMultipleCells
+                    string rowNote = cell.SelectionHasMultipleCells && result.ValueCount == 1 && values == null
                         ? " (value from row " + (cell.Row + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + ")"
                         : string.Empty;
                     await ShowStatusAsync(result.StatusMessage + rowNote, log: false);

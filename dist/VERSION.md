@@ -1,6 +1,6 @@
 # Current build
 
-**`SsmsDataAnalyzer.vsix` — version 0.30.1**
+**`SsmsDataAnalyzer.vsix` — version 0.31.0**
 
 Install: download the `.vsix` in this folder, close SSMS, double-click the file, reopen SSMS.
 Full instructions in the [main README](../README.md#installing-it).
@@ -33,6 +33,8 @@ why.
 | Settings | **Tools → Options… → SSMS Data Analyzer** |
 
 ## Version history
+
+**0.31.0** — **Peek and Go to source for several values (IN list).** Select several rows in the results grid, right-click the linked column in one of them, and Peek source / Go to source now gets every referenced record at once with `WHERE [col] IN (...)`. Duplicates are removed and NULLs skipped; a single cell works exactly as before. Also in the pivot and Peek windows: select several cells in one linked row, then right-click → **Peek source…** / **Go to source…**. Limits: 1,000 different values for Go to source, the pivot row limit (default 100) for Peek; above that you get a message, never a partial list. No ORDER BY is added, for speed. The menu captions are unchanged.
 
 **0.30.1** — **The link icon in a pivot now peeks.** Clicking the small icon in a linked pivot cell opens the record in the Peek window, where its own links go deeper and Back walks out again, instead of opening a new query tab. The icon is the same magnifier everywhere. To get a query tab, right-click the cell → **Go to source…**.
 

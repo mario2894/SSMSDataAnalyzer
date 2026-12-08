@@ -193,6 +193,21 @@ If you do want a query tab, right-click the cell → **Go to source…**.
 Go to source and Peek source are just two ways to look at the same result — picking one never
 changes what the other does.
 
+**Several records at once.** Select several rows in the results grid (whole rows, or a block of
+cells), then right-click the linked column in one of them → **Go to source for this value** or
+**Peek source for this value**. The column comes from the cell you right-clicked; the values come
+from that column in every selected row, so you get one query:
+
+```sql
+SELECT * FROM [dbo].[Customer] WHERE [CustomerID] IN (42, 57, 103);
+```
+
+Duplicates are removed (40 orders from 3 customers give 3 values), and NULL cells are skipped.
+The same works in a pivot or Peek window: select several cells in one linked row, then
+right-click → **Go to source…** / **Peek source…**. Limits: **1,000** different values for Go to
+source, and for Peek the pivot row limit (100 by default); above that you get a message instead
+of a partial list. If you right-click outside the selection, only that one cell is used, as before.
+
 **It never guesses.** The option is only offered when the link is certain. It is not offered for:
 
 - columns that aren't a declared foreign key, or that point at several tables,

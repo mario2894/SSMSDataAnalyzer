@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel.Design;
 using System.Threading;
 using System.Threading.Tasks;
@@ -100,7 +101,9 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
                 _cached = cell;
                 command.Visible = true;
 
-                if (string.Equals(cell.Value as string, "NULL", StringComparison.Ordinal))
+                // With several rows selected the other rows' values are used too (IN list),
+                // so a NULL under the mouse is just skipped, not a reason to disable.
+                if (!cell.SelectionHasSeveralRows && string.Equals(cell.Value as string, "NULL", StringComparison.Ordinal))
                 {
                     command.Enabled = false;
                     command.Text = $"Peek source for this value ([{cell.ColumnName}] is NULL)";
@@ -146,7 +149,17 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
             var cell = _cached as ClickedGridCell;
             if (cell == null) return;
 
-            _package.JoinableTaskFactory.RunAsync(() => ExecuteAsync(cell))
+            // Several selected rows: the clicked column's value from each of them, read here on
+            // the UI thread (the grid is a UI object), bounded by GridClickCapture's row cap.
+            IReadOnlyList<string> values = GridClickCapture.TryReadSelectedColumnValues(cell, out string selectionDecline);
+            if (selectionDecline != null)
+            {
+                FireAndForgetStatus("Peek source: " + selectionDecline);
+                return;
+            }
+            int maxValues = Options.OptionsAccessor.GetPivotRowLimit();
+
+            _package.JoinableTaskFactory.RunAsync(() => ExecuteAsync(cell, values, maxValues))
                 .FileAndForget("SsmsDataAnalyzer/ResultsGrid/PeekSource");
         }
 
@@ -163,7 +176,7 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
         /// instead of QueryWindowAccessor.TryOpenAsync (a new query tab), this runs
         /// <see cref="PeekRunner.RunAsync"/> (a small floating tool window).
         /// </summary>
-        private async Task ExecuteAsync(ClickedGridCell cell)
+        private async Task ExecuteAsync(ClickedGridCell cell, IReadOnlyList<string> values, int maxValues)
         {
             try
             {
@@ -188,6 +201,8 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
                     GridColumnNames = cell.AllColumnNames,
                     GridColumnName = cell.ColumnName,
                     CellValue = cell.Value,
+                    CellValues = values,
+                    MaxValues = maxValues,
                     NumberOfDataColumns = cell.NumberOfDataColumns,
                     BuildConnectionStringForDatabase = db =>
                         GridConnectionInfo.TryBuild(ci, db, out var cs) ? cs : null
@@ -209,7 +224,12 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
                     Sql = result.GeneratedSql,
                     TargetConnectionString = result.TargetConnectionString,
                     TargetQualifiedName = result.TargetQualifiedName,
-                    FilterDescription = $"[{cell.ColumnName}] = {cell.Value}",
+                    // Several values: a count, never the values themselves (caption and banner).
+                    FilterDescription = result.ValueCount > 1
+                        ? $"[{cell.ColumnName}] IN ({result.ValueCount} values)"
+                        : values != null && string.Equals(cell.Value as string, "NULL", StringComparison.Ordinal)
+                            ? $"[{cell.ColumnName}] = (1 value)"
+                            : $"[{cell.ColumnName}] = {cell.Value}",
                     ChainConnection = ci
                 };
 
@@ -221,7 +241,7 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
                 }
 
                 OeDiagnostics.Info("Peek source: opened a peek window for the referenced row.");
-                string rowNote = cell.SelectionHasMultipleCells
+                string rowNote = cell.SelectionHasMultipleCells && result.ValueCount == 1 && values == null
                     ? " (value from row " + (cell.Row + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + ")"
                     : string.Empty;
                 await ShowStatusAsync(result.StatusMessage + rowNote, log: false);

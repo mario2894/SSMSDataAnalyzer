@@ -48,6 +48,14 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
             public int GridColumnOrdinal;
             public string GridColumnName;
             public object CellValue;
+            /// <summary>Several selected values of the clicked column (display text, one per
+            /// selected row). Null or one entry = the single-value path on <see cref="CellValue"/>,
+            /// exactly as before. Two or more = <c>IN (...)</c>, see
+            /// docs/multi-value-source-analysis.md.</summary>
+            public IReadOnlyList<string> CellValues;
+            /// <summary>Most distinct values <see cref="CellValues"/> may resolve to before the
+            /// command declines: 1,000 for Go to source, the pivot row limit for Peek.</summary>
+            public int MaxValues = MaxGoToSourceValues;
             public int NumberOfDataColumns;
             /// <summary>Every data column's name, in grid order (index 0 = grid column 1,
             /// same as <see cref="DescribedColumn.Ordinal"/> - 1) — v0.7.4, needed to
@@ -88,6 +96,8 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
             /// — added for "Peek source for this value" (a tool-window caption needs it; the
             /// status-bar StatusMessage text above is unchanged). Null on decline.</summary>
             public string TargetQualifiedName;
+            /// <summary>How many distinct values the filter uses (1 for <c>=</c>).</summary>
+            public int ValueCount = 1;
         }
 
         /// <summary>One grid column's outcome in <see cref="ResolveAllColumnsAsync"/>. Holds
@@ -127,6 +137,9 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
             /// describe error, which can echo query text, so it is never logged.</summary>
             public string StaticNote;
         }
+
+        /// <summary>Go to source's limit on distinct values in one IN list (user's call).</summary>
+        internal const int MaxGoToSourceValues = 1000;
 
         internal const string NoQueryTextMessage = "Go to source: no query text available.";
         internal const string CouldNotBuildTargetConnectionMessage = "Go to source: could not build a connection for the source table's database.";
@@ -185,7 +198,12 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
                 // v0.8.0: CellValue is the grid's DISPLAY TEXT (IGridStorage.GetCellDataAsString)
                 // — see docs/newer-grid-api.md. TryBuildJump both parses it back to a literal
                 // AND is where a NULL-vs-literal-"NULL" cell gets declined.
-                if (!TryBuildJump(columnMeta, described, request.GridColumnName, request.CellValue as string, column.MatchCount, out var sql, out var statusMessage))
+                string sql, statusMessage;
+                int valueCount = 1;
+                bool built = request.CellValues != null && request.CellValues.Count > 1
+                    ? TryBuildJump(columnMeta, described, request.GridColumnName, request.CellValues, request.MaxValues, column.MatchCount, out sql, out statusMessage, out valueCount)
+                    : TryBuildJump(columnMeta, described, request.GridColumnName, request.CellValue as string, column.MatchCount, out sql, out statusMessage);
+                if (!built)
                     return Decline(statusMessage + note);
 
                 return new Result
@@ -194,7 +212,8 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
                     StatusMessage = statusMessage + note,
                     GeneratedSql = sql,
                     TargetConnectionString = targetConnectionString,
-                    TargetQualifiedName = columnMeta.ReferencedQualifiedName
+                    TargetQualifiedName = columnMeta.ReferencedQualifiedName,
+                    ValueCount = valueCount
                 };
             }
         }
@@ -441,6 +460,53 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
                 : "";
 
             statusMessage = $"Resolved to {columnMeta.ReferencedQualifiedName}.{matchNote}";
+            return true;
+        }
+
+        /// <summary>
+        /// Stage 4 for several selected values: every value goes through the same formatter as a
+        /// single cell, NULLs and unreadable values are skipped (and counted on the status bar),
+        /// duplicates are removed, and the filter is <c>= literal</c> when one value is left or
+        /// <c>IN (...)</c> for more. No ORDER BY (user's call: performance over order). Declines
+        /// above <paramref name="maxValues"/> distinct values rather than showing a subset.
+        /// <paramref name="statusMessage"/> can quote a display text: status bar only.
+        /// </summary>
+        internal static bool TryBuildJump(ColumnMeta columnMeta, DescribedColumn described, string gridColumnName, IReadOnlyList<string> cellDisplayTexts, int maxValues, int matchCount, out string sql, out string statusMessage, out int valueCount)
+        {
+            sql = null;
+            valueCount = 0;
+
+            var values = SqlInListBuilder.Collect(
+                cellDisplayTexts,
+                (string text, out string literal, out string reason) =>
+                    SqlLiteralFormatter.TryFormatDisplayText(text, described.SystemTypeName, described.MaxLength, out literal, out reason),
+                maxValues);
+
+            if (values.TooMany)
+            {
+                statusMessage = "Go to source: more than " + maxValues.ToString("N0", System.Globalization.CultureInfo.CurrentCulture)
+                    + $" different [{gridColumnName}] values are selected. Select at most "
+                    + maxValues.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) + ".";
+                return false;
+            }
+
+            if (values.Literals.Count == 0)
+            {
+                statusMessage = values.FirstDeclineReason != null
+                    ? $"Go to source: [{gridColumnName}] {values.FirstDeclineReason}."
+                    : $"Go to source: every selected [{gridColumnName}] value is NULL.";
+                return false;
+            }
+
+            valueCount = values.Literals.Count;
+            sql = $"SELECT * FROM {columnMeta.ReferencedQualifiedName} WHERE {SqlIdentifier.Bracket(columnMeta.ReferencedColumn)} {SqlInListBuilder.BuildPredicate(values.Literals)};";
+
+            string matchNote = matchCount > 1
+                ? $" (resolved via {matchCount} matching batches, all agreeing on this source)"
+                : "";
+            string countText = valueCount == 1 ? "1 value" : valueCount.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) + " values";
+
+            statusMessage = $"Resolved to {columnMeta.ReferencedQualifiedName}: {countText}{SqlInListBuilder.DescribeSkipped(values)}.{matchNote}";
             return true;
         }
 

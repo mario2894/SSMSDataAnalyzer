@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.SqlServer.Management.UI.Grid;
@@ -31,6 +32,10 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
         /// uses exactly one value (the clicked or current cell), so the status bar names the
         /// row it came from rather than leaving the user to guess.</summary>
         public bool SelectionHasMultipleCells;
+        /// <summary>The selection covers the clicked row AND at least one other row, so Peek /
+        /// Go to source use every selected row's value of the clicked column (IN list). Cheap:
+        /// block sizes only, no cell is read.</summary>
+        public bool SelectionHasSeveralRows;
         /// <summary>Every data column's name, in grid order (index 0 = grid column 1) —
         /// needed to full-shape-match a described batch against the WHOLE grid, not just the
         /// clicked column (v0.7.4, see ResultsGridGoToSourceResolver).</summary>
@@ -119,6 +124,86 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
             {
             }
             return false;
+        }
+
+        /// <summary>Upper bound on selected rows read for an IN list: one column, on the UI
+        /// thread, at execute time only.</summary>
+        internal const long MaxSelectedRowsRead = 100000;
+
+        /// <summary>True when some block contains <paramref name="row"/> and the blocks together
+        /// span more than one row. Containment is by ROW, like PivotRowsCommand: selecting
+        /// whole rows and right-clicking any cell of them counts. Best effort.</summary>
+        private static bool SelectionSpansSeveralRowsIncluding(GridControl grid, long row)
+        {
+            try
+            {
+                bool containsRow = false;
+                long minRow = long.MaxValue, maxRow = long.MinValue;
+                foreach (BlockOfCells block in grid.SelectedCells)
+                {
+                    if (block == null || block.IsEmpty || block.Bottom < block.Y) continue;
+                    if (row >= block.Y && row <= block.Bottom) containsRow = true;
+                    minRow = Math.Min(minRow, block.Y);
+                    maxRow = Math.Max(maxRow, block.Bottom);
+                    if (containsRow && maxRow > minRow) return true;
+                }
+            }
+            catch
+            {
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// The clicked column's display text in every selected row (each row once, grid order),
+        /// for Peek / Go to source with an IN list. Null when the selection does not span
+        /// several rows including the clicked one: the caller then uses the single clicked
+        /// value, exactly as before. UI thread; reads one column only, and declines rather than
+        /// reading more than <see cref="MaxSelectedRowsRead"/> rows.
+        /// </summary>
+        internal static IReadOnlyList<string> TryReadSelectedColumnValues(ClickedGridCell cell, out string declineReason)
+        {
+            declineReason = null;
+            if (cell?.Grid == null || !cell.SelectionHasSeveralRows) return null;
+
+            var storage = cell.Grid.GridStorage;
+            if (storage == null) return null;
+            long rowCount = storage.NumRows();
+
+            var ranges = new List<(long From, long To)>();
+            long upperBound = 0;
+            bool containsClicked = false;
+            foreach (BlockOfCells block in cell.Grid.SelectedCells)
+            {
+                if (block == null || block.IsEmpty || block.Bottom < block.Y) continue;
+                long from = Math.Max(0L, block.Y);
+                long to = Math.Min(rowCount - 1, block.Bottom);
+                if (to < from) continue;
+                ranges.Add((from, to));
+                upperBound += to - from + 1;
+                if (cell.Row >= from && cell.Row <= to) containsClicked = true;
+            }
+
+            if (!containsClicked || upperBound < 2) return null;
+            if (upperBound > MaxSelectedRowsRead)
+            {
+                declineReason = "more than " + MaxSelectedRowsRead.ToString("N0", System.Globalization.CultureInfo.CurrentCulture)
+                    + " rows are selected. Select fewer rows.";
+                return new string[0];
+            }
+
+            ranges.Sort((a, b) => a.From.CompareTo(b.From));
+            HashSet<long> seen = ranges.Count > 1 ? new HashSet<long>() : null;
+            var values = new List<string>((int)upperBound);
+            foreach (var range in ranges)
+            {
+                for (long row = range.From; row <= range.To; row++)
+                {
+                    if (seen != null && !seen.Add(row)) continue;
+                    values.Add(storage.GetCellDataAsString(row, cell.GridCol));
+                }
+            }
+            return values;
         }
 
         public static bool TryCapture(out ClickedGridCell cell, out string declineReason)
@@ -224,6 +309,7 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
                     Value = storage.GetCellDataAsString(hitRow, hitCol), // display text, not a typed value — see docs/newer-grid-api.md
                     NumberOfDataColumns = numberOfDataColumns,
                     SelectionHasMultipleCells = HasMultipleSelectedCells(focused),
+                    SelectionHasSeveralRows = SelectionSpansSeveralRowsIncluding(focused, hitRow),
                     Editor = editor
                 };
                 return true;
