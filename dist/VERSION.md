@@ -1,6 +1,6 @@
 # Current build
 
-**`SsmsDataAnalyzer.vsix` — version 0.31.0**
+**`SsmsDataAnalyzer.vsix` — version 0.31.1**
 
 Install: download the `.vsix` in this folder, close SSMS, double-click the file, reopen SSMS.
 Full instructions in the [main README](../README.md#installing-it).
@@ -33,6 +33,8 @@ why.
 | Settings | **Tools → Options… → SSMS Data Analyzer** |
 
 ## Version history
+
+**0.31.1** — **Copying from Query History works again.** Ctrl+C in the query preview (or the search box) did nothing: SSMS sends Ctrl+C to the window's own Copy command before the text box sees it, and that command stepped aside for text boxes. It now copies the selected text, or the whole previewed query when nothing is selected. Ctrl+A now selects the preview text, or every entry in the list. Copying also retries briefly when another program is holding the clipboard, instead of silently losing the copy.
 
 **0.31.0** — **Peek and Go to source for several values (IN list).** Select several rows in the results grid, right-click the linked column in one of them, and Peek source / Go to source now gets every referenced record at once with `WHERE [col] IN (...)`. Duplicates are removed and NULLs skipped; a single cell works exactly as before. Also in the pivot and Peek windows: select several cells in one linked row, then right-click → **Peek source…** / **Go to source…**. Limits: 1,000 different values for Go to source, the pivot row limit (default 100) for Peek; above that you get a message, never a partial list. No ORDER BY is added, for speed. The menu captions are unchanged.
 

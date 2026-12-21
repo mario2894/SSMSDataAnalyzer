@@ -45,8 +45,32 @@ namespace SsmsDataAnalyzer.Vsix.History
         internal void CopyCommand()
         {
             ThreadHelper.ThrowIfNotOnUIThread();
-            if (Keyboard.FocusedElement is TextBox) return; // let the preview/search box's own Ctrl+C win
+            // VS routes Ctrl+C to this pane's command BEFORE WPF sees the key, so a text box
+            // never gets its own Ctrl+C here. Returning early (as this used to) meant copying a
+            // selection from the query preview or the search box silently did nothing (field
+            // report). Copy the text box's selection ourselves instead.
+            if (Keyboard.FocusedElement is TextBox textBox)
+            {
+                if (textBox.SelectionLength > 0)
+                {
+                    QueryHistoryViewModel.SetClipboardText(textBox.SelectedText);
+                }
+                else if (textBox.IsReadOnly && !string.IsNullOrEmpty(textBox.Text))
+                {
+                    // Nothing selected in the preview: copy the whole query shown there.
+                    QueryHistoryViewModel.SetClipboardText(textBox.Text);
+                }
+                return;
+            }
             CopySelected();
+        }
+
+        /// <summary>Pane-local Edit.SelectAll (Ctrl+A), see <see cref="CopyCommand"/>.</summary>
+        internal void SelectAllCommand()
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (Keyboard.FocusedElement is TextBox textBox) { textBox.SelectAll(); return; }
+            HistoryGrid.SelectAll();
         }
 
         private void HistoryGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)

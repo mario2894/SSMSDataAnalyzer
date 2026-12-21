@@ -33,6 +33,11 @@ namespace SsmsDataAnalyzer.Vsix.History
                 commandService.AddCommand(new MenuCommand(
                     (s, e) => { ThreadHelper.ThrowIfNotOnUIThread(); _view.CopyCommand(); },
                     new CommandID(VSConstants.GUID_VSStandardCommandSet97, (int)VSConstants.VSStd97CmdID.Copy)));
+                // Ctrl+A: same pane-local routing, so it selects the text in the preview or
+                // search box, or every entry in the list, instead of going nowhere.
+                commandService.AddCommand(new MenuCommand(
+                    (s, e) => { ThreadHelper.ThrowIfNotOnUIThread(); _view.SelectAllCommand(); },
+                    new CommandID(VSConstants.GUID_VSStandardCommandSet97, (int)VSConstants.VSStd97CmdID.SelectAll)));
             }
         }
 

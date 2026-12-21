@@ -245,6 +245,23 @@ namespace SsmsDataAnalyzer.Vsix.History
 
         /// <summary>One or many entries as clipboard text. Entry text is always copied
         /// verbatim -- a history you cannot trust to be what you ran is worthless.</summary>
+        /// <summary>Puts text on the clipboard, retrying briefly when another app (a clipboard
+        /// manager, Remote Desktop) is holding it open -- a single SetText attempt failed there
+        /// and the copy was simply lost. Never throws; never logs the text.</summary>
+        internal static void SetClipboardText(string text)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (string.IsNullOrEmpty(text)) return;
+            try
+            {
+                System.Windows.Forms.Clipboard.SetDataObject(text, true, 10, 50);
+            }
+            catch (Exception ex)
+            {
+                ObjectExplorer.OeDiagnostics.Error("Query history: copy to clipboard failed (clipboard may be in use)", ex);
+            }
+        }
+
         private static string JoinTexts(IEnumerable<QueryHistoryEntryItem> items, bool withHeader)
         {
             if (items == null) return string.Empty;
@@ -293,15 +310,7 @@ namespace SsmsDataAnalyzer.Vsix.History
             ThreadHelper.ThrowIfNotOnUIThread();
             string text = JoinTexts(items, withHeader: false);
             if (string.IsNullOrEmpty(text)) return;
-            try
-            {
-                System.Windows.Clipboard.SetText(text);
-            }
-            catch (Exception ex)
-            {
-                // Clipboard can be held by another app -- never a crash, and never log the text.
-                ObjectExplorer.OeDiagnostics.Error("Query history: copy to clipboard failed (clipboard may be in use)", ex);
-            }
+            SetClipboardText(text);
         }
 
         /// <summary>docs/query-history-plan.md §4 Phase 2 item 10 -- "Copy with header": server
@@ -312,16 +321,7 @@ namespace SsmsDataAnalyzer.Vsix.History
             string text = JoinTexts(items, withHeader: true);
             if (string.IsNullOrEmpty(text)) return;
 
-            try
-            {
-                System.Windows.Clipboard.SetText(text);
-            }
-            catch (Exception ex)
-            {
-                // Same "clipboard can be held by another app -- never a crash, never log the
-                // text" rule as Copy.
-                ObjectExplorer.OeDiagnostics.Error("Query history: copy with header to clipboard failed (clipboard may be in use)", ex);
-            }
+            SetClipboardText(text);
         }
 
         /// <summary>docs/query-history-plan.md §4 Phase 2 item 10 -- "Find entries for this
