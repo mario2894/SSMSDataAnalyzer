@@ -206,6 +206,19 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
             return values;
         }
 
+        /// <summary>The query editor that owns <paramref name="grid"/> (its results pane is a
+        /// child of the editor control), or null.</summary>
+        internal static SqlScriptEditorControl TryFindEditor(GridControl grid)
+        {
+            Control cursor = grid;
+            while (cursor != null)
+            {
+                if (cursor is SqlScriptEditorControl editor) return editor;
+                cursor = cursor.Parent;
+            }
+            return null;
+        }
+
         public static bool TryCapture(out ClickedGridCell cell, out string declineReason)
         {
             cell = null;
@@ -327,7 +340,7 @@ namespace SsmsDataAnalyzer.Vsix.ResultsGrid
         /// by the compiler, not just the interop dump — its listing shows `ref` but that
         /// doesn't distinguish IL's `out` parameter flag) — a thin wrapper so call sites
         /// don't repeat the out-locals dance.</summary>
-        private static string GetHeaderText(GridControl grid, int gridCol)
+        internal static string GetHeaderText(GridControl grid, int gridCol)
         {
             grid.GetHeaderInfo(gridCol, out string text, out System.Drawing.Bitmap bmp);
             return text;

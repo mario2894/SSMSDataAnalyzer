@@ -29,6 +29,12 @@ namespace SsmsDataAnalyzer.Core.ResultShape
         /// converting a possibly-truncated-for-display string back to a literal.</summary>
         public int MaxLength { get; set; }
 
+        /// <summary>The full type as described, with its arguments ("nvarchar(50)",
+        /// "decimal(18,2)"), for Script as INSERT's CREATE TABLE. <see cref="SystemTypeName"/>
+        /// stays the bare name the literal formatter switches on. Null when only the bare name
+        /// is known (the static, query-text fallback).</summary>
+        public string FullTypeName { get; set; }
+
         /// <summary>True when this row was NOT produced by the DM but reconstructed from the
         /// query TEXT (<see cref="StaticShapeResolver"/> + a sys.columns lookup), because the
         /// describe call could not compile the query — typically a session #temp table. Only

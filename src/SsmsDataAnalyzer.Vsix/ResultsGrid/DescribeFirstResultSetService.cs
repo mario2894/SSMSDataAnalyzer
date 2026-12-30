@@ -67,6 +67,7 @@ ORDER BY column_ordinal;";
                             // system_type_name comes back like "varchar(50)" or "decimal(18,2)" for
                             // some types -- strip any parenthesized part, callers only need the bare
                             // type name to decide how to parse display text.
+                            FullTypeName = await reader.IsDBNullAsync(8, cancellationToken).ConfigureAwait(true) ? null : reader.GetString(8),
                             SystemTypeName = await reader.IsDBNullAsync(8, cancellationToken).ConfigureAwait(true) ? null : StripTypeArgs(reader.GetString(8)),
                             MaxLength = await reader.IsDBNullAsync(9, cancellationToken).ConfigureAwait(true) ? 0 : reader.GetInt16(9),
                             // Appended last in the SELECT so the ordinals above don't shift.

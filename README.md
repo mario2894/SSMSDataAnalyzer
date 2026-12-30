@@ -30,6 +30,7 @@ under your cursor with **F12** or **Ctrl+click**.
 | **Peek at a linked record without leaving your tab** | Right-click a cell in the results grid → **Peek source for this value** |
 | **Compare rows side by side** | Select rows in the results grid → right-click → **Pivot selected rows…** |
 | **Aggregate a selection** — COUNT, DISTINCT, SUM, AVERAGE, MIN, MAX | Select cells in the results grid → right-click → **Aggregate selection…** |
+| **Turn rows into INSERT statements** | Select rows in the results grid → right-click → **Script as INSERT** |
 | **Paste a list as `IN (...)`** | In a query window, right-click → **Paste as SQL IN (...)** |
 | **Script an object** — ALTER into a new window, or peek at its CREATE | In a query window, cursor on a table/view/procedure name → **F12**, or **Ctrl+click** the name |
 | **See what you ran earlier** — searchable history of every query you execute | **Tools → Query History…** |
@@ -594,6 +595,71 @@ diff viewer), **Open repo file**, **Script server definition into new window** (
 
 ---
 
+## Feature 10 — Script rows as INSERT
+
+Turn rows from the results grid into `INSERT` statements: to copy data to another database,
+build test data, save a few rows before you change them, or send example data to a colleague.
+
+**Where:** select rows in the results grid → **right-click** → **Script as INSERT**
+(or **Ctrl+Alt+Q**, then **R**). A new query window opens with the script. **It is never run
+for you.**
+
+- **Ctrl+A** in the grid selects everything; click one row header and **Shift+click** another
+  for a range; **Ctrl+click** to pick single rows.
+- Select only some **columns** or cells, and only those columns are scripted.
+
+```sql
+CREATE TABLE #temptable (
+    [CustomerID] int,
+    [Name] nvarchar(100),
+    [Created] datetime
+);
+
+INSERT INTO #temptable ([CustomerID], [Name], [Created])
+VALUES
+    (42, N'Ana Horvat', '2024-05-01T13:45:10.123'),
+    (57, NULL, '2024-06-12T08:00:00.000');
+
+DROP TABLE #temptable;
+```
+
+You can run it as it is: it creates the temp table, fills it and drops it again, so it changes
+nothing in your real tables.
+
+- **Types come from your query's result**, the same way Go to source reads it: the same names
+  and types as the grid. If SSMS can't tell what produced the grid, the columns become
+  `nvarchar(max)` and a comment at the top says so.
+- **Values:** numbers as they are, text in quotes, Unicode text with `N'...'`, dates in an ISO
+  form that reads the same under every language and `DATEFORMAT`, binary as `0x...`, empty
+  values as `NULL`. Quotes inside text are doubled.
+- **More than 1,000 rows** become several `INSERT` statements, because SQL Server allows at most
+  1,000 rows in one `VALUES` list.
+- **Up to 1,000,000 cells.** It's meant for tens, hundreds or a few thousand rows; for big data
+  use the Import and Export Wizard, bcp or a data-compare tool.
+
+**To put the rows into a real table**, edit the script:
+
+1. Change `#temptable` to the real table, e.g. `dbo.Customers`.
+2. Delete the `CREATE TABLE` part if the table already exists, and the `DROP TABLE` line at the
+   end, so you don't drop your real table.
+3. If the table has an **identity** column, either remove that column from the column list and
+   from every row, or put `SET IDENTITY_INSERT dbo.Customers ON;` before the insert and
+   `SET IDENTITY_INSERT dbo.Customers OFF;` after it to keep the original IDs.
+4. Check the target has no extra required columns that the script leaves out.
+
+**Good to know:**
+
+- A calculated or aliased column becomes an ordinary column.
+- Only the rows **in the grid** are scripted. A `timestamp`/`rowversion` column becomes
+  `binary(8)`, because it can't take explicit values.
+- A cell showing `NULL` is written as `NULL`. That includes a text value that really is the word
+  NULL, because the grid shows both the same way.
+- Long text is only as complete as the grid shows it. SSMS's *Maximum Characters Retrieved*
+  setting can cut very long values. Binary columns and very long text make the script hard to
+  read.
+
+---
+
 ## Keyboard shortcuts
 
 Everything has a shortcut out of the box. They all start with the same chord — hold
@@ -607,6 +673,7 @@ Everything has a shortcut out of the box. They all start with the same chord —
 | **Ctrl+Alt+Q**, then **P** | **Peek source** for the selected cell |
 | **Ctrl+Alt+Q**, then **V** | **Pivot** the selected rows |
 | **Ctrl+Alt+Q**, then **A** | **Aggregate** the selected cells |
+| **Ctrl+Alt+Q**, then **R** | **Script as INSERT** for the selected rows |
 | **Ctrl+Alt+Q**, then **D** | **Analyze Data** for the table selected in Object Explorer |
 | **Ctrl+Alt+Q**, then **T** | **Analyze Data** for the table name under the cursor in a query window |
 | **Ctrl+Alt+Q**, then **I** | **Paste as SQL IN (...)** |
@@ -656,6 +723,7 @@ SSMS warns you if the key is already used, which is the check this extension can
 | Find… (in query results) | `SsmsDataAnalyzer.FindInResults` |
 | Pivot selected rows… | `SsmsDataAnalyzer.PivotRows` |
 | Aggregate selection… | `SsmsDataAnalyzer.AggregateSelection` — uses the cells selected in the results grid |
+| Script as INSERT | `SsmsDataAnalyzer.ScriptAsInsert` — uses the rows and columns selected in the results grid |
 | Analyze Data… | `SsmsDataAnalyzer.AnalyzeData` — uses the table selected in Object Explorer |
 | Analyze Data… (query window) | `SsmsDataAnalyzer.AnalyzeTableAtCaret` — uses the table name at the cursor |
 | Paste as SQL IN (...) | `SsmsDataAnalyzer.PasteAsSqlIn` |

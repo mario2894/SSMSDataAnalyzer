@@ -121,6 +121,7 @@ namespace SsmsDataAnalyzer.Vsix
             await ResultsGrid.ResultsGridFindCommand.InitializeAsync(this);
             await Pivot.PivotRowsCommand.InitializeAsync(this);
             await ResultsGrid.AggregateSelectionCommand.InitializeAsync(this);
+            await ResultsGrid.ScriptAsInsertCommand.InitializeAsync(this);
             await History.QueryHistoryCommand.InitializeAsync(this);
             await SourceControl.SourceControlCommand.InitializeAsync(this);
 

@@ -1,6 +1,6 @@
 # Current build
 
-**`SsmsDataAnalyzer.vsix` — version 0.31.1**
+**`SsmsDataAnalyzer.vsix` — version 0.32.0**
 
 Install: download the `.vsix` in this folder, close SSMS, double-click the file, reopen SSMS.
 Full instructions in the [main README](../README.md#installing-it).
@@ -28,11 +28,14 @@ why.
 | Jump to a linked record | Right-click a cell or column → **Go to source…** |
 | Paste a list as an IN clause | In a query window, right-click → **Paste as SQL IN (...)** |
 | Compare rows side by side | Select rows in the results grid → right-click → **Pivot selected rows…** |
+| Turn rows into INSERT statements | Select rows in the results grid → right-click → **Script as INSERT** (Ctrl+Alt+Q, R) |
 | See what you ran earlier | **Tools → Query History…**, or the *SSMS Data Analyzer* toolbar |
 | Catch changes you forgot to commit | **Tools → Check source control…** (Ctrl+Alt+Q, C) |
 | Settings | **Tools → Options… → SSMS Data Analyzer** |
 
 ## Version history
+
+**0.32.0** — **New: Script as INSERT.** Select rows in the results grid (Ctrl+A, Shift+click or Ctrl+click), right-click → **Script as INSERT** (or Ctrl+Alt+Q, R). A new query window, which is never executed for you, opens with `CREATE TABLE #temptable` using the result's own column names and types, an `INSERT ... VALUES` with one line per row, and `DROP TABLE #temptable`, so the script runs as-is and changes no real table. Selecting only some columns scripts only those. Text is quoted, Unicode text gets `N'...'`, dates use an ISO form that reads the same under every `DATEFORMAT`, and empty cells become `NULL`. More than 1,000 rows become several INSERTs (SQL Server's VALUES limit). Up to 1,000,000 cells. When the column types can't be read from the query, the columns are `nvarchar(max)`, with a comment. See README Feature 10.
 
 **0.31.1** — **Copying from Query History works again.** Ctrl+C in the query preview (or the search box) did nothing: SSMS sends Ctrl+C to the window's own Copy command before the text box sees it, and that command stepped aside for text boxes. It now copies the selected text, or the whole previewed query when nothing is selected. Ctrl+A now selects the preview text, or every entry in the list. Copying also retries briefly when another program is holding the clipboard, instead of silently losing the copy.
 

@@ -92,6 +92,9 @@ namespace SsmsDataAnalyzer.Vsix.Commands
             // "Analyze Data..." for the table under the caret in a query window. T for table:
             // D stays the Tools-menu Analyze Data, which only opens the window.
             ("SsmsDataAnalyzer.AnalyzeTableAtCaret",  "Global::Ctrl+Alt+Q, T"),
+
+            // "Script as INSERT" from the results grid. R for rows (I is Paste as SQL IN).
+            ("SsmsDataAnalyzer.ScriptAsInsert",       "Global::Ctrl+Alt+Q, R"),
         };
 
         /// <summary>Scanning every command in the shell to find which keys are taken is the

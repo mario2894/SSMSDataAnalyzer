@@ -196,6 +196,20 @@
       </Button>
 
       <!--
+        "Script as INSERT" — the selected rows/columns as CREATE TABLE #temptable + INSERT +
+        DROP TABLE in a new query window (never executed). Same results-grid group, right after
+        Aggregate selection, always visible for the same cold-session reason.
+      -->
+      <Button guid="guidSsmsDataAnalyzerCommandSet" id="cmdidScriptAsInsert" priority="0x0127" type="Button">
+        <Parent guid="guidSsmsDataAnalyzerCommandSet" id="ResultsGridMenuGroup" />
+        <Strings>
+          <ButtonText>Script as INSERT</ButtonText>
+          <CanonicalName>SsmsDataAnalyzer.ScriptAsInsert</CanonicalName>
+          <LocCanonicalName>SsmsDataAnalyzer.ScriptAsInsert</LocCanonicalName>
+        </Strings>
+      </Button>
+
+      <!--
         NOTE: deliberately NOT DefaultInvisible/DynamicVisibility, unlike the results-grid
         buttons. Those flags keep a command hidden until the package is loaded and its
         BeforeQueryStatus can vote on visibility — which means that in a session where nothing
@@ -361,6 +375,7 @@
       <IDSymbol name="cmdidPivotRows" value="0x0202" />
       <IDSymbol name="cmdidPeekSourceForValue" value="0x0203" />
       <IDSymbol name="cmdidAggregateSelection" value="0x0204" />
+      <IDSymbol name="cmdidScriptAsInsert" value="0x0205" />
       <IDSymbol name="QueryEditorMenuGroup" value="0x1050" />
       <IDSymbol name="cmdidPasteAsSqlIn" value="0x0300" />
       <IDSymbol name="cmdidPasteAsNumericSqlIn" value="0x0301" />

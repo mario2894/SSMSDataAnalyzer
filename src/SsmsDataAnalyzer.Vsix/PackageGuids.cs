@@ -102,6 +102,9 @@ namespace SsmsDataAnalyzer.Vsix
         /// PivotRowsCommandId, plus a Tools-menu CommandPlacement.</summary>
         public const int AggregateSelectionCommandId = 0x0204;
 
+        /// <summary>"Script as INSERT" — selected results-grid rows as a #temptable script.</summary>
+        public const int ScriptAsInsertCommandId = 0x0205;
+
         /// <summary>User request: "Paste as SQL IN (...)" in the query editor. This group is
         /// parented (in VSCommandTable.vsct only) to the STANDARD VS code-window context menu,
         /// guidSHLMainMenu:IDM_VS_CTXT_CODEWIN — SSMS's T-SQL editor is a VS code window, so
